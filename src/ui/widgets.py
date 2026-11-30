@@ -16,6 +16,7 @@ from PyQt6.QtWidgets import (
 )
 
 from ui.theme import COLORS, fs, icon
+from utils.fiscal import describe_period, fy_label, fy_range, fy_start, fy_year
 from utils.formatting import format_cell
 
 # ---------------------------------------------------------------------------- basics
@@ -493,7 +494,7 @@ class DataTable(QWidget):
 
 def financial_year_start(today):
     """Indian financial year starts on 1 April."""
-    return date(today.year if today.month >= 4 else today.year - 1, 4, 1)
+    return fy_start(today)
 
 
 def months_before(first_of_month, n):
@@ -502,48 +503,90 @@ def months_before(first_of_month, n):
     return date(y, m + 1, 1)
 
 
+def _first_data_year():
+    """Financial year of the oldest purchase or stock entry (None if no data)."""
+    try:
+        from services.db_service import get_db
+        first = get_db().scalar("""
+            SELECT MIN(d) FROM (SELECT MIN(date) AS d FROM stock_register WHERE date IS NOT NULL
+                                UNION ALL SELECT MIN(COALESCE(invoice_date, entry_date)) FROM bills)""")
+        return fy_year(first) if first else None
+    except Exception:
+        return None
+
+
 class DateRangeBar(QWidget):
-    """Quick ranges (This month, Last month, This financial year…) plus From/To."""
+    """
+    Quick ranges plus From/To. Besides This month / Last month / Last 3 months,
+    every financial year (1 April to 31 March) that has data can be picked.
+    """
     changed = pyqtSignal(str, str)
 
-    RANGES = ["This month", "Last month", "Last 3 months", "This financial year",
-              "Last financial year", "All time", "Custom"]
-
-    def __init__(self, default="This month"):
+    def __init__(self, default="month"):
         super().__init__()
         lay = QHBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(8)
         self.quick = uniform_height(QComboBox())
-        self.quick.addItems(self.RANGES)
+        self.quick.setMaxVisibleItems(16)
+        today = date.today()
+        cur = fy_year(today)
+        options = [("month", "This month"), ("last_month", "Last month"), ("3m", "Last 3 months"),
+                   (f"fy:{cur}", f"This financial year ({fy_label(cur)})"),
+                   (f"fy:{cur - 1}", f"Last financial year ({fy_label(cur - 1)})")]
+        first = _first_data_year()
+        if first is not None:
+            options += [(f"fy:{y}", f"Financial year {fy_label(y)}") for y in range(cur - 2, first - 1, -1)]
+        options += [("all", "All time"), ("custom", "Custom")]
+        for key, text in options:
+            self.quick.addItem(text, key)
         self.start = uniform_height(date_edit())
         self.end = uniform_height(date_edit())
         lay.addWidget(self.quick)
         lay.addWidget(self.start)
         lay.addWidget(label("to", "muted"))
         lay.addWidget(self.end)
-        self.quick.currentTextChanged.connect(self._apply_quick)
+        self.quick.currentIndexChanged.connect(lambda _i: self._apply_quick(self.quick.currentData()))
         self.start.dateChanged.connect(self._manual)
         self.end.dateChanged.connect(self._manual)
         self._applying = False
-        self.quick.setCurrentText(default)
-        self._apply_quick(default)
+        self.set_quick(default)
 
-    def _apply_quick(self, name):
+    def key(self):
+        return self.quick.currentData()
+
+    def set_quick(self, key):
+        """Select a quick range by key ('month', 'fy:2025', 'all', …)."""
+        i = self.quick.findData(key)
+        if i < 0:
+            return False
+        if i == self.quick.currentIndex():
+            self._apply_quick(key)
+        else:
+            self.quick.setCurrentIndex(i)
+        return True
+
+    def _range_for(self, key):
         today = date.today()
         first = today.replace(day=1)
-        ranges = {
-            "This month": (first, today),
-            "Last month": ((first - timedelta(days=1)).replace(day=1), first - timedelta(days=1)),
-            "Last 3 months": (months_before(first, 2), today),
-            "This financial year": (financial_year_start(today), today),
-            "Last financial year": (financial_year_start(today).replace(year=financial_year_start(today).year - 1),
-                                    financial_year_start(today) - timedelta(days=1)),
-            "All time": (date(2000, 1, 1), today),
-        }
-        if name not in ranges:
+        if key == "month":
+            return first, today
+        if key == "last_month":
+            return (first - timedelta(days=1)).replace(day=1), first - timedelta(days=1)
+        if key == "3m":
+            return months_before(first, 2), today
+        if key == "all":
+            return date(2000, 1, 1), today
+        if key and key.startswith("fy:"):
+            s, e = fy_range(int(key[3:]))
+            return s, (min(e, today) if s <= today else e)  # current year runs to today
+        return None
+
+    def _apply_quick(self, key):
+        r = self._range_for(key)
+        if not r:
             return
-        s, e = ranges[name]
+        s, e = r
         self._applying = True
         self.start.setDate(QDate(s.year, s.month, s.day))
         self.end.setDate(QDate(e.year, e.month, e.day))
@@ -556,7 +599,7 @@ class DateRangeBar(QWidget):
         if self.start.date() > self.end.date():
             self.end.setDate(self.start.date())
         self.quick.blockSignals(True)
-        self.quick.setCurrentText("Custom")
+        self.quick.setCurrentIndex(self.quick.findData("custom"))
         self.quick.blockSignals(False)
         self._emit()
 
@@ -567,10 +610,9 @@ class DateRangeBar(QWidget):
         return iso(self.start.date()), iso(self.end.date())
 
     def period_text(self):
-        s, e = self.start.date(), self.end.date()
-        if self.quick.currentText() == "All time":
+        if self.key() == "all":
             return "All time"
-        return f"{s.toString('dd MMM yyyy')} to {e.toString('dd MMM yyyy')}"
+        return describe_period(*self.range())
 
 
 # ---------------------------------------------------------------------------- feedback

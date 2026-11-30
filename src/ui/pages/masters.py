@@ -77,6 +77,28 @@ class ItemsPage(MasterPage):
     search_placeholder = "Search items…"
     empty_text = "No items match."
 
+    def __init__(self, main):
+        super().__init__(main)
+        self.header.add_action(button("Import opening stock", None, "file-arrow-up",
+                                      "Opening balances from a stock-record Excel sheet", self.import_opening))
+
+    def import_opening(self):
+        from PyQt6.QtWidgets import QFileDialog
+        from services.import_service import OpeningStockError
+        from ui.dialogs import ImportOpeningStockDialog
+        path, _ = QFileDialog.getOpenFileName(self, "Choose the stock-record Excel sheet", "",
+                                              "Excel files (*.xlsx *.xlsm)")
+        if not path:
+            return
+        try:
+            dlg = ImportOpeningStockDialog(path, self)
+        except OpeningStockError as e:
+            alert(self, "Cannot read this sheet", str(e))
+            return
+        if dlg.exec() and dlg.result_summary:
+            s = dlg.result_summary
+            toast(self, f"Opening stock imported · {s['items']} items · {s['units']:,} units")
+
     def load(self):
         rows = self.service.get_all_with_stats()
         return ([(r["name"], r["balance"], stock_status(r["balance"]), r["purchases"]) for r in rows],

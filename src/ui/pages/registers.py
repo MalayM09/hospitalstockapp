@@ -77,7 +77,7 @@ class IssueRegisterPage(TablePage):
     sum_columns = (2,)
 
     def add_filters(self, bar):
-        self.range = DateRangeBar("This month")
+        self.range = DateRangeBar("month")
         self.range.changed.connect(lambda *_: self.refresh())
         bar.addWidget(self.range)
 
@@ -136,7 +136,7 @@ class BillsPage(TablePage):
     sum_columns = (9, 10)
 
     def add_filters(self, bar):
-        self.range = DateRangeBar("This month")
+        self.range = DateRangeBar("month")
         self.range.changed.connect(lambda *_: self.refresh())
         bar.addWidget(self.range)
 

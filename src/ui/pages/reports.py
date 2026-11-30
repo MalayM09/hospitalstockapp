@@ -1,7 +1,7 @@
 from datetime import date
 
 from PyQt6.QtCore import Qt, pyqtSignal
-from PyQt6.QtWidgets import QFileDialog, QFrame, QHBoxLayout, QVBoxLayout
+from PyQt6.QtWidgets import QFileDialog, QFrame, QHBoxLayout, QScrollArea, QVBoxLayout, QWidget
 
 from services.report_service import REPORTS, run_report
 from ui.pages.base import Page
@@ -57,7 +57,7 @@ class ReportsPage(Page):
 
         bar = QHBoxLayout()
         bar.addWidget(label("Period", "fieldLabel"))
-        self.range = DateRangeBar("This month")
+        self.range = DateRangeBar("month")
         bar.addWidget(self.range)
         bar.addStretch()
         self.root.addLayout(bar)
@@ -67,13 +67,28 @@ class ReportsPage(Page):
         pick = Card(margins=(10, 12, 10, 12), spacing=6)
         pick.setFixedWidth(270)
         pick.add(label("  REPORTS", "section"))
+        # Entries live in a scroll area so they never get squeezed on small screens / large text
+        holder = QWidget()
+        holder.setObjectName("reportList")
+        holder.setStyleSheet("#reportList { background: transparent; }")
+        hl = QVBoxLayout(holder)
+        hl.setContentsMargins(0, 0, 0, 0)
+        hl.setSpacing(4)
         self.entries = {}
         for key, name, desc in REPORTS:
             entry = ReportEntry(key, name, desc)
             entry.clicked.connect(self.select)
             self.entries[key] = entry
-            pick.add(entry)
-        pick.layout_.addStretch()
+            hl.addWidget(entry)
+        hl.addStretch()
+        scroll = QScrollArea()
+        scroll.setWidget(holder)
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        scroll.viewport().setAutoFillBackground(False)
+        scroll.setStyleSheet("QScrollArea { background: transparent; }")
+        pick.add(scroll, 1)
         self.current_key = None
         body.addWidget(pick)
 
@@ -108,8 +123,7 @@ class ReportsPage(Page):
         start, end = self.range.range()
         self.report = run_report(self.current_key, start, end)
         r = self.report
-        if self.range.quick.currentText() == "All time":
-            r.period = "All time"
+        r.period = self.range.period_text()
         self.r_title.setText(r.title)
         self.r_period.setText(r.period)
         if self.table is not None:

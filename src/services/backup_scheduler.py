@@ -7,6 +7,8 @@ Decides WHEN backups happen while the app is running:
                      the Excel exports (full data + last month's snapshot)
   * pendrive       - as soon as a USB pendrive is plugged in
   * app close      - if anything changed since the last backup
+  * year-end       - first time the app runs in a new financial year (on/after
+                     1 April): a backup of the closed year, kept forever
 
 The old version copied the whole database after every single write; that was
 slow, and its 10-file limit meant backups only reached back a few minutes.
@@ -17,6 +19,7 @@ from datetime import date, datetime, timedelta
 from PyQt6.QtCore import QObject, QTimer, pyqtSignal
 
 from utils import settings
+from utils.fiscal import fy_label, fy_year
 from services.backup_service import BackupService, detect_removable_drives
 
 log = logging.getLogger(__name__)
@@ -96,6 +99,23 @@ class BackupScheduler(QObject):
             hh, mm = 13, 0
         return datetime.now() >= datetime.now().replace(hour=hh, minute=mm, second=0, microsecond=0)
 
+    def _year_end_due(self):
+        """True once per financial year, if there is any data from an earlier year."""
+        current = fy_label(fy_year(date.today()))
+        if settings.get("yearend_backup_fy") == current:
+            return False
+        first = self.db.scalar("SELECT MIN(date) FROM stock_register WHERE date IS NOT NULL")
+        if not first or fy_year(first) >= fy_year(date.today()):
+            settings.set("yearend_backup_fy", current)  # nothing from a previous year to close
+            return False
+        return True
+
+    def run_year_end(self):
+        result = self.run_backup("yearend", with_exports=True)
+        if result and result["succeeded"]:
+            settings.set("yearend_backup_fy", fy_label(fy_year(date.today())))
+        return result
+
     def run_daily(self):
         result = self.run_backup("daily", with_exports=True)
         if result and result["succeeded"]:
@@ -113,6 +133,10 @@ class BackupScheduler(QObject):
                 self.run_backup("usb", with_exports=True)
                 return
 
+            if self._year_end_due():
+                self.run_year_end()
+                return
+
             if self._daily_due():
                 self.run_daily()
                 return
@@ -124,7 +148,9 @@ class BackupScheduler(QObject):
 
     def on_startup(self):
         """Backup at launch if none was made today; catch up a missed daily backup."""
-        if self._daily_due():
+        if self._year_end_due():
+            self.run_year_end()
+        elif self._daily_due():
             self.run_daily()
         else:
             last = settings.get("last_backup_time")

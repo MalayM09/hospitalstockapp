@@ -267,9 +267,10 @@ class PurchasePage(Page):
         if not self.lines:
             alert(self, "No items", "Add at least one item to the invoice.")
             return
-        if self.bills.invoice_exists(vendor_id, number) and not confirm(
+        if self.bills.invoice_exists(vendor_id, number, iso(self.invoice_date.date())) and not confirm(
                 self, "Invoice already entered",
-                f"Invoice '{number}' from {self.vendor.currentText()} is already saved.\n\n"
+                f"Invoice '{number}' from {self.vendor.currentText()} is already saved "
+                f"for this financial year.\n\n"
                 "Save these items under the same invoice anyway?", ok_text="Save anyway", danger=False):
             return
         try:

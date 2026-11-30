@@ -9,6 +9,7 @@ automatically: plain Excel files that anyone can open without this app.
   * export_monthly_snapshot() - one month's stock statement (opening,
                              received, issued, closing) plus that month's
                              purchases and issues
+  * export_year_end()      - the same for a whole financial year (1 Apr - 31 Mar)
 """
 import calendar
 import logging
@@ -20,6 +21,7 @@ from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 
 from services.db_service import get_db
+from utils.fiscal import fy_label, fy_range, fy_year
 
 log = logging.getLogger(__name__)
 
@@ -127,14 +129,10 @@ def export_full_data(path):
     return _save(wb, path)
 
 
-def export_monthly_snapshot(year, month, path):
-    """Stock statement for one month plus that month's purchases and issues."""
+def export_period_snapshot(first, last, name, path):
+    """Stock statement (opening, received, issued, closing) plus purchases and issues for a period."""
     db = get_db()
-    first = date(year, month, 1)
-    last = date(year, month, calendar.monthrange(year, month)[1])
     f, l = first.isoformat(), last.isoformat()
-    month_name = first.strftime("%B %Y")
-
     rows = db.conn.execute("""
         SELECT i.name,
                COALESCE(SUM(CASE WHEN s.date < ? THEN COALESCE(s.received_qty,0) - COALESCE(s.issued_qty,0) END), 0),
@@ -148,15 +146,38 @@ def export_monthly_snapshot(year, month, path):
     wb = Workbook()
     _write_sheet(wb, "Stock Statement",
                  ["Item", "Opening Balance", "Received", "Issued", "Closing Balance"], rows,
-                 heading=f"Stock Statement - {month_name} (generated {datetime.now():%d %b %Y})")
+                 heading=f"Stock Statement - {name} (generated {datetime.now():%d %b %Y})")
     _write_sheet(wb, "Purchases", _PURCHASE_HEADERS,
                  db.conn.execute(_PURCHASE_SQL.format(
                      where="WHERE COALESCE(b.invoice_date, b.entry_date) BETWEEN ? AND ?"), (f, l)).fetchall(),
-                 heading=f"Purchases - {month_name}")
+                 heading=f"Purchases - {name}")
     _write_sheet(wb, "Issues", _ISSUE_HEADERS,
                  db.conn.execute(_ISSUE_SQL.format(cond="AND s.date BETWEEN ? AND ?"), (f, l)).fetchall(),
-                 heading=f"Issues - {month_name}")
+                 heading=f"Issues - {name}")
     return _save(wb, path)
+
+
+def export_monthly_snapshot(year, month, path):
+    """Stock statement for one month plus that month's purchases and issues."""
+    first = date(year, month, 1)
+    last = date(year, month, calendar.monthrange(year, month)[1])
+    return export_period_snapshot(first, last, first.strftime("%B %Y"), path)
+
+
+def export_year_end(year, path):
+    """Year-end statement for the financial year starting 1 April `year`."""
+    first, last = fy_range(year)
+    return export_period_snapshot(
+        first, last, f"Financial Year {fy_label(year)} ({first:%d %b %Y} to {last:%d %b %Y})", path)
+
+
+def closed_years_with_data(today=None):
+    """Financial years that have ended and contain at least one entry."""
+    db = get_db()
+    first = db.scalar("SELECT MIN(date) FROM stock_register WHERE date IS NOT NULL")
+    if not first:
+        return []
+    return list(range(fy_year(first), fy_year(today or date.today())))
 
 
 def write_exports_to_destination(folder):
@@ -164,6 +185,7 @@ def write_exports_to_destination(folder):
     Called by the daily backup for each destination folder:
       - Full_Data_Latest.xlsx (overwritten every day)
       - Monthly Snapshots/Stock_Snapshot_YYYY-MM.xlsx for last month, if missing
+      - Year-End Statements/Year_End_FY_YYYY-YY.xlsx for every closed financial year, if missing
     """
     folder = Path(folder)
     export_full_data(folder / "Full_Data_Latest.xlsx")
@@ -174,6 +196,12 @@ def write_exports_to_destination(folder):
     if not snap.exists():
         export_monthly_snapshot(year, month, snap)
         log.info("Wrote monthly snapshot %s", snap)
+
+    for fy in closed_years_with_data(today):
+        out = folder / "Year-End Statements" / f"Year_End_FY_{fy_label(fy)}.xlsx"
+        if not out.exists():
+            export_year_end(fy, out)
+            log.info("Wrote year-end statement %s", out)
 
 
 def export_report(report, path):

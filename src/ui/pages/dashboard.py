@@ -138,9 +138,11 @@ class DashboardPage(Page):
         self.k_items.set(qty(d["items"]), "items in the item list")
         self.k_low.set(qty(len(d["low"])), f"{d['out_count']} completely out" if d["out_count"] else "none completely out")
         self.k_purchase.set(inr(d["purchase_total"], 0),
-                            f"{d['invoice_count']} invoice{'s' if d['invoice_count'] != 1 else ''}")
+                            f"{d['invoice_count']} invoice{'s' if d['invoice_count'] != 1 else ''}"
+                            f"  ·  FY {d['fy_label']}: {inr(d['fy_purchase_total'], 0)}")
         self.k_issue.set(f"{qty(d['issued_units'])} units",
-                         f"{d['issue_count']} issue entr{'y' if d['issue_count'] == 1 else 'ies'}")
+                         f"{d['issue_count']} entr{'y' if d['issue_count'] == 1 else 'ies'}"
+                         f"  ·  FY {d['fy_label']}: {qty(d['fy_issued_units'])}")
 
         from services.stock_service import stock_status
         self.low_table.set_rows([(b["name"], b["balance"], stock_status(b["balance"])) for b in d["low"]],

@@ -17,6 +17,9 @@ from decimal import Decimal
 from services.db_service import get_db
 from services.gst import line_totals, round_off, to_decimal
 from services.stock_service import StockService, StockError
+from utils.fiscal import fy_sql, fy_year
+
+_BILL_DATE = "COALESCE(invoice_date, entry_date)"
 
 
 def _now():
@@ -78,7 +81,7 @@ class BillService:
                     bill_id=bill_id, txn_type="PURCHASE", remarks=f"Invoice {invoice_number}",
                 )
                 ids.append(bill_id)
-            self._rebalance_invoice(vendor_id, invoice_number)
+            self._rebalance_invoice(vendor_id, invoice_number, invoice_date)
         return ids
 
     def add_bill(self, item_id, vendor_id, invoice_number, invoice_date, batch_number,
@@ -89,18 +92,23 @@ class BillService:
             "batch_number": batch_number, "expiry_date": expiry_date,
         }], interstate)[0]
 
-    def invoice_exists(self, vendor_id, invoice_number):
-        """True if this vendor already has a bill with this invoice number."""
+    def invoice_exists(self, vendor_id, invoice_number, invoice_date):
+        """
+        True if this vendor already has this invoice number in the same financial
+        year (vendors restart their numbering every 1 April).
+        """
         return bool(self.db.scalar(
-            "SELECT 1 FROM bills WHERE vendor_id = ? AND TRIM(LOWER(invoice_number)) = TRIM(LOWER(?)) LIMIT 1",
-            (vendor_id, invoice_number)))
+            f"SELECT 1 FROM bills WHERE vendor_id = ? AND TRIM(LOWER(invoice_number)) = TRIM(LOWER(?)) "
+            f"AND {fy_sql(_BILL_DATE)} = ? LIMIT 1",
+            (vendor_id, invoice_number, fy_year(invoice_date))))
 
-    def _rebalance_invoice(self, vendor_id, invoice_number):
-        """Put the invoice's rupee round-off on its last line; other lines get none."""
-        rows = self.db.fetch_all("""
+    def _rebalance_invoice(self, vendor_id, invoice_number, invoice_date):
+        """Put the invoice's rupee round-off on its last line; other lines get none.
+        An invoice = vendor + invoice number + financial year."""
+        rows = self.db.fetch_all(f"""
             SELECT id, amount, cgst, sgst, COALESCE(igst, 0) AS igst FROM bills
-            WHERE vendor_id = ? AND invoice_number = ? ORDER BY id
-        """, (vendor_id, invoice_number))
+            WHERE vendor_id = ? AND invoice_number = ? AND {fy_sql(_BILL_DATE)} = ? ORDER BY id
+        """, (vendor_id, invoice_number, fy_year(invoice_date)))
         if not rows:
             return
         line_total = {r["id"]: sum(to_decimal(r[k]) for k in ("amount", "cgst", "sgst", "igst")) for r in rows}
@@ -197,9 +205,11 @@ class BillService:
                 item_id, vendor_id, quantity, date=invoice_date, bill_id=bill_id,
                 txn_type="PURCHASE", remarks=f"Invoice {invoice_number}",
             )
-            self._rebalance_invoice(vendor_id, invoice_number)
-            if (old["vendor_id"], old["invoice_number"]) != (vendor_id, invoice_number):
-                self._rebalance_invoice(old["vendor_id"], old["invoice_number"])
+            self._rebalance_invoice(vendor_id, invoice_number, invoice_date)
+            old_date = old["invoice_date"] or old["entry_date"]
+            if (old["vendor_id"], old["invoice_number"], fy_year(old_date)) != \
+                    (vendor_id, invoice_number, fy_year(invoice_date)):
+                self._rebalance_invoice(old["vendor_id"], old["invoice_number"], old_date)
 
     def delete_bill(self, bill_id):
         """Delete a bill line and the stock it added (refused if that stock was already issued)."""
@@ -209,4 +219,5 @@ class BillService:
         with self.db.transaction(), self.stock_service.guard_negative_stock([bill["item_id"]]):
             self._remove_bill_stock(bill)
             self.db.execute("DELETE FROM bills WHERE id = ?", (bill_id,))
-            self._rebalance_invoice(bill["vendor_id"], bill["invoice_number"])
+            self._rebalance_invoice(bill["vendor_id"], bill["invoice_number"],
+                                    bill["invoice_date"] or bill["entry_date"])

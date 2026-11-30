@@ -130,7 +130,7 @@ def test_purchase_issue_and_registers_flow(ui_env, qapp, db, ids):
     # issue register: range + delete
     w.navigate("issues")
     ir = w.current
-    ir.range.quick.setCurrentText("All time")
+    ir.range.set_quick("all")
     assert len(ir.table.visible_rows()) == 1
     ir.table.view.selectRow(0)
     ir.delete_selected()
@@ -139,7 +139,7 @@ def test_purchase_issue_and_registers_flow(ui_env, qapp, db, ids):
     # bills: totals footer and deleting a line rebalances the invoice
     w.navigate("bills")
     b = w.current
-    b.range.quick.setCurrentText("All time")
+    b.range.set_quick("all")
     assert len(b.table.visible_rows()) == 3
     assert "Net: ₹1,401.00" in b.footer.text()  # 1377 + 24 (₹20 + 18% GST, rounded)
     rep = b.current_report()

@@ -65,8 +65,8 @@ def test_edit_and_delete_rebalance_invoice(db, ids):
 def test_duplicate_invoice_detected_case_insensitive(db, ids):
     bs = BillService()
     bs.add_bill(ids["crp"], ids["vendor"], "RT/1184", "2026-05-10", "", None, 1, 1, 0)
-    assert bs.invoice_exists(ids["vendor"], " rt/1184 ")
-    assert not bs.invoice_exists(ids["vendor2"], "RT/1184")
+    assert bs.invoice_exists(ids["vendor"], " rt/1184 ", "2026-06-01")
+    assert not bs.invoice_exists(ids["vendor2"], "RT/1184", "2026-06-01")
 
 
 def test_bill_edit_and_delete_protect_issued_stock(db, ids):

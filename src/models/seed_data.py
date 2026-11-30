@@ -31,13 +31,13 @@ VENDORS = [
 
 ITEMS = [
     "Glucose Kit", "Serum cholesterol", "Serum triglyceride", "Blood urea",
-    "Serum creatinine", "atotal bilirubin", "Serum SGPT", "Serum Alkaline phosphate",
+    "Serum creatinine", "Total bilirubin", "Serum SGPT", "Serum Alkaline phosphate",
     "Serum uric acid", "HBA1C", "CRP Kit", "RA", "Serum widal", "Pregnancy test",
-    "M.T. test", "Urine strick", "Blood group", "Cell pack (diluent foe 3-part)",
+    "M.T. test", "Urine strip", "Blood group", "Cell pack (diluent for 3-part)",
     "Dengue card", "Cell clean", "Vaccurate k3. E.D.T.A.", "Vaccurate k3. Plain",
     "Vaccurate k3. FLUORIDE", "Giemasa stain", "Printer Roll",
-    "Stromatolyser (lyse solution for 3 part)", "Distilled water", "Micro slide",
-    "Cover slip", "Filter paper", "PM KIT(ERBA EM DESTINY 180)", "Paper tape",
+    "Stromatolyser (lyse solution for 3-part)", "Distilled water", "Micro slide",
+    "Cover slip", "Filter paper", "PM KIT (ERBA EM DESTINY 180)", "Paper tape",
     "Yellow tips", "Blue tips", "ESR tube", "Tissue paper roll", "Cleaner wood oil",
     "Turniket belt", "Fouchets reagent", "Barium Chloride", "Malaria card",
     "Urine container beaker", "ROTER", "XL AUTO WASH", "XL MULTICA ERBA NORM",

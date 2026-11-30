@@ -44,6 +44,7 @@ KEEP_DAILY_DAYS = 60
 KEEP_WEEKLY_WEEKS = 26
 KEEP_PROTECTED_DAYS = 90
 PROTECTED_REASONS = {"manual", "prerestore", "premigrate"}
+FOREVER_REASONS = {"yearend"}   # first backup of each financial year: the closed year's final data
 
 REASON_LABELS = {
     "auto": "Auto (after changes)",
@@ -55,6 +56,7 @@ REASON_LABELS = {
     "prerestore": "Before restore",
     "premigrate": "Before upgrade",
     "legacy": "Old version",
+    "yearend": "Year-end (financial year closed)",
 }
 
 
@@ -232,7 +234,7 @@ def select_backups_to_keep(backups, now=None):
     """
     Given BackupInfo objects from ONE folder, return the set of paths to keep:
     last 20, newest per day (60 days), per week (26 weeks), per month (forever),
-    plus manual / pre-restore / pre-upgrade backups for 90 days.
+    plus manual / pre-restore / pre-upgrade backups for 90 days and year-end backups forever.
     """
     now = now or datetime.now()
     ordered = sorted(backups, key=lambda b: b.time, reverse=True)
@@ -251,6 +253,8 @@ def select_backups_to_keep(backups, now=None):
         if month not in seen_month:
             keep.add(b.path)
         if b.reason in PROTECTED_REASONS and age <= timedelta(days=KEEP_PROTECTED_DAYS):
+            keep.add(b.path)
+        if b.reason in FOREVER_REASONS:
             keep.add(b.path)
         seen_day.add(day)
         seen_week.add(week)

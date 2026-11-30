@@ -151,9 +151,28 @@ def migration_2_integrity(conn):
     conn.execute("CREATE INDEX IF NOT EXISTS idx_bills_vendor ON bills(vendor_id)")
 
 
+# Spelling mistakes in the original default item list -> correct names
+ITEM_NAME_FIXES = {
+    "atotal bilirubin": "Total bilirubin",
+    "Urine strick": "Urine strip",
+    "Cell pack (diluent foe 3-part)": "Cell pack (diluent for 3-part)",
+    "Stromatolyser (lyse solution for 3 part)": "Stromatolyser (lyse solution for 3-part)",
+    "PM KIT(ERBA EM DESTINY 180)": "PM KIT (ERBA EM DESTINY 180)",
+}
+
+
+def migration_3_item_spellings(conn):
+    """Correct the misspelt default item names (only if the correct name isn't already used)."""
+    for old, new in ITEM_NAME_FIXES.items():
+        taken = conn.execute("SELECT 1 FROM items WHERE LOWER(name) = LOWER(?)", (new,)).fetchone()
+        if not taken:
+            conn.execute("UPDATE items SET name = ? WHERE name = ?", (new, old))
+
+
 MIGRATIONS = [
     migration_1_baseline,
     migration_2_integrity,
+    migration_3_item_spellings,
 ]
 
 LATEST_VERSION = len(MIGRATIONS)

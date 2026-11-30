@@ -71,3 +71,6 @@ design_options/
 
 # Test / tool caches
 .pytest_cache/
+
+# Hospital data files (never commit)
+*.xlsx

@@ -12,11 +12,20 @@ stock and issue registers, reports, and automatic backups. Built with Python and
 - **Registers** — Stock register (status filters, item history with running balance),
   Issue register and Bills with date ranges, search, edit, delete, totals
 - **Reports** — stock statement (opening/received/issued/closing), purchases by
-  month/week/day, vendor-wise, item consumption, GST summary; Excel export and print
+  month/week/day/financial year, vendor-wise, item consumption (also year by year), GST
+  summary; Excel export and print
+- **Financial year (1 April – 31 March)** — every register and report can be limited to any
+  financial year; titles and printouts name the year; dashboard shows year-to-date totals;
+  vendor invoice numbers may restart each April without being flagged as duplicates; a
+  year-end backup (kept forever) and a year-end Excel statement for every closed year
 - **Backups** — verified backups to this PC, extra folders (pendrive, Google Drive/OneDrive)
   and any plugged-in pendrive; after changes, daily, and on close; tiered retention
   (last 20, daily 60 days, weekly 26 weeks, monthly forever); one-click restore; a new
   or damaged installation offers to restore automatically; daily Excel copies
+- **Opening stock import** — Items → *Import opening stock* reads a stock-record Excel sheet
+  (Items / Received / Issued / Balance), previews how each row matches, and enters each
+  balance as opening stock on the date the sheet was printed; refuses anything that would
+  count stock twice
 - **Account** — change password, large-text mode; errors are logged to `logs/app.log`
 
 ### Keyboard shortcuts

@@ -252,3 +252,77 @@ class ItemLedgerDialog(QDialog):
         lay.addLayout(row)
         # Newest at the bottom: scroll there
         table.view.scrollToBottom()
+
+
+class ImportOpeningStockDialog(QDialog):
+    """Preview a stock-record sheet and import each item's balance as opening stock."""
+
+    def __init__(self, path, parent=None):
+        super().__init__(parent)
+        from datetime import date
+        from pathlib import Path
+        from PyQt6.QtCore import QDate
+        from services.import_service import match_items, read_stock_sheet
+        self.setWindowTitle("Import opening stock")
+        self.resize(860, 640)
+        self.result_summary = None
+        self.path = Path(path)
+        self.rows, self.errors = read_stock_sheet(path)
+        match_items(self.rows)
+
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(24, 20, 24, 18)
+        lay.setSpacing(10)
+        lay.addWidget(label("Import opening stock", "pageTitle"))
+        lay.addWidget(label(
+            f"From {self.path.name}. Each item's Balance becomes its opening stock on the date the sheet was "
+            "printed. Received and Issued are only used to check the balance. After importing, enter every "
+            "purchase and issue made after that date as usual.", "muted", wrap=True))
+
+        new = sum(1 for r in self.rows if r.item_id is None)
+        units = sum(r.balance for r in self.rows)
+        self.table = DataTable([("Item in sheet", "text"), ("Item in app", "text"), ("Received", "int"),
+                                ("Issued", "int"), ("Opening stock", "int")], stretch_col=(0, 1),
+                               empty_text="No items could be read from this sheet.")
+        self.table.set_rows([(r.name, r.app_name if r.item_id else "New item — will be added",
+                              r.received, r.issued, r.balance) for r in self.rows])
+        lay.addWidget(self.table, 1)
+        lay.addWidget(label(f"{len(self.rows)} items · {qty(units)} units in stock · "
+                            f"{new} new item{'s' if new != 1 else ''}", "strong"))
+
+        self.date = date_edit(QDate(2026, 4, 30) if date.today() > date(2026, 4, 30) else None)
+        self.f_date = Field("Date the sheet was printed (stock counted up to this day)", self.date)
+        self.date.dateChanged.connect(lambda *_: self._check())
+        lay.addWidget(self.f_date)
+
+        self.problem = label("", "fieldError", wrap=True)
+        lay.addWidget(self.problem)
+        row = QHBoxLayout()
+        row.addStretch()
+        row.addWidget(button("Cancel", callback=self.reject))
+        self.primary = button("Import", "primary", "download-simple", callback=self.do_import)
+        row.addWidget(self.primary)
+        lay.addLayout(row)
+        self._check()
+
+    def _check(self):
+        from services.import_service import import_blockers
+        problems = list(self.errors) or import_blockers(iso(self.date.date()))
+        if not self.rows and not problems:
+            problems = ["No items could be read from this sheet."]
+        text = "\n".join(problems[:8]) + (f"\n…and {len(problems) - 8} more" if len(problems) > 8 else "")
+        self.problem.setText(text)
+        self.problem.setVisible(bool(problems))
+        self.primary.setEnabled(not problems)
+
+    def do_import(self):
+        from services.import_service import OpeningStockError, import_opening_stock
+        d = self.date.date()
+        try:
+            self.result_summary = import_opening_stock(
+                self.rows, iso(d), note=f"stock record printed {d.toString('dd MMM yyyy')}")
+        except OpeningStockError as e:
+            self.problem.setText(str(e))
+            self.problem.setVisible(True)
+            return
+        self.accept()
