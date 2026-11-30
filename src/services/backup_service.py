@@ -333,6 +333,9 @@ class BackupService:
             target = sqlite3.connect(str(tmp))
             try:
                 self.db.conn.backup(target)
+                # A single self-contained file: in WAL mode, merely opening a backup
+                # leaves -wal/-shm files next to it (and Google Drive syncs them too)
+                target.execute("PRAGMA journal_mode = DELETE")
             finally:
                 target.close()
 
@@ -382,6 +385,8 @@ class BackupService:
             if b.path not in keep:
                 try:
                     b.path.unlink()
+                    for extra in ("-wal", "-shm", "-journal"):  # leftovers from older versions
+                        b.path.with_name(b.path.name + extra).unlink(missing_ok=True)
                 except OSError:
                     log.warning("Could not delete old backup %s", b.path)
 

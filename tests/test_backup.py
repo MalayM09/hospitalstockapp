@@ -92,3 +92,13 @@ def test_excel_exports(db, ids, tmp_path):
     ws = load_workbook(export_report(rep, tmp_path / "r.xlsx")).active
     values = [r for r in ws.iter_rows(min_row=4, values_only=True)]
     assert values[0][0] == "May 2026" and values[0][5] == 250 and values[-1][0] == "Total"
+
+
+def test_backups_are_single_files(db, ids):
+    """Opening a backup (preview, restore list) must not leave -wal/-shm files beside it."""
+    BillService().add_bill(ids["crp"], ids["vendor"], "A", "2026-05-01", "", None, 5, 10, 0)
+    svc = BackupService(db)
+    name = svc.create_backup("manual")["file"]
+    path = next(p for p in svc.list_backups() if p.path.name == name).path
+    assert inspect_database(path)["ok"] and check_integrity(path)[0]
+    assert sorted(p.name for p in path.parent.glob(name + "*")) == [name]
