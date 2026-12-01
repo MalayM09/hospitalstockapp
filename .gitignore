@@ -50,9 +50,10 @@ env/
 ehthumbs.db
 Thumbs.db
 
-# Database files (don't commit actual data)
-data/hospital.db
-data/backups/
+# App data: database, backups, logs, settings (never commit real data)
+data/
+*.db-wal
+*.db-shm
 
 # Logs
 *.log
@@ -60,3 +61,16 @@ data/backups/
 # Local configuration
 .env
 .env.local
+
+# Mac preview
+.venv/
+preview_data/
+
+# Design mockups (not part of the app)
+design_options/
+
+# Test / tool caches
+.pytest_cache/
+
+# Hospital data files (never commit)
+*.xlsx
